@@ -205,6 +205,57 @@ class TOTPApp:
         else:
             return Text(self.get_text("password_select_hint"), style=f"italic {PALETTE['text_dim']}")
 
+    def _build_key_table(self, keys, selected_index: int = None) -> Table:
+        """Build a reusable key-list table matching the password table style."""
+        table = Table(
+            title=self.get_text("table_header_name"),
+            show_header=True,
+            header_style=f"bold {PALETTE['lavender']}",
+            border_style=PALETTE["border"],
+            box=ROUNDED,
+            style=f"on {PALETTE['panel']}",
+        )
+        table.add_column("#", style=PALETTE["text_dim"], width=3)
+        table.add_column(self.get_text("table_header_name"), style=PALETTE["sky"])
+        table.add_column(self.get_text("table_header_created"), style=PALETTE["mint"])
+
+        for i, key in enumerate(keys):
+            created = key.get('created_at', 'Unknown')
+            if selected_index is not None and i == selected_index:
+                table.add_row(str(i + 1), key['name'], created, style=f"bold {PALETTE['peach']}")
+            else:
+                table.add_row(str(i + 1), key['name'], created)
+
+        return table
+
+    def _build_key_list_frame(self, keys, phase: float = 0.0, selected_index: int = None, status_key: str = "status_list_keys", hint: str = None) -> Group:
+        """Build a single frame: banner + key-list table."""
+        banner = render_banner_panel(phase)
+        header = Text(self.get_text(status_key), style=f"bold {PALETTE['sky']}")
+        table = self._build_key_table(keys, selected_index)
+        if hint is None:
+            hint = self.get_text("password_select_hint")
+        hint_text = Text(hint, style=f"italic {PALETTE['text_dim']}")
+        return Group(
+            Align.center(banner),
+            Align.center(header),
+            Align.center(table),
+            Align.center(hint_text),
+        )
+
+    def _build_help_frame(self, phase: float = 0.0) -> Group:
+        """Build a single frame: banner + header + help panel + hint."""
+        banner = render_banner_panel(phase)
+        header = Text(self.get_text("status_help"), style=f"bold {PALETTE['sky']}")
+        content = styled_panel(self.get_text("help_text"))
+        hint = Text(self.get_text("nav_hint"), style=f"italic {PALETTE['text_dim']}")
+        return Group(
+            Align.center(banner),
+            Align.center(header),
+            Align.center(content),
+            Align.center(hint),
+        )
+
     def show_passwords(self):
         """Display all passwords with live updates (no blink)."""
         keys = self.storage.get_keys()
@@ -268,86 +319,146 @@ class TOTPApp:
             self.console.show_cursor(True)
     
     def list_keys(self):
-        """List all stored keys."""
-        self.clear_screen()
-        self.print_banner()
-        self.print_centered(self.get_text("status_list_keys"))
-        print()
-        
+        """List all stored keys with full-screen atomic render."""
         keys = self.storage.get_keys()
         if not keys:
-            self.print_centered(f"[warn]{self.get_text('error_no_keys_found')}[/warn]")
-        else:
-            table = Table(
-                title=self.get_text("table_header_name"),
-                show_header=True,
-                header_style=f"bold {PALETTE['lavender']}",
-                border_style=PALETTE["border"],
-                box=ROUNDED,
-                style=f"on {PALETTE['panel']}",
-            )
-            table.add_column(self.get_text("table_header_name"), style=PALETTE["sky"])
-            table.add_column(self.get_text("table_header_created"), style=PALETTE["mint"])
-            
-            for key in keys:
-                table.add_row(key['name'], key['created_at'])
-                
-            self.console.print(Align.center(table))
-        
-        self.wait_for_enter()
-    
-    def remove_key(self):
-        """Remove an existing key."""
-        self.clear_screen()
-        self.print_banner()
-        self.print_centered(self.get_text("status_remove_key"))
-        print()
-        
-        keys = self.storage.get_keys()
-        if not keys:
+            self.clear_screen()
+            self.print_banner()
             self.print_centered(f"[warn]{self.get_text('error_no_keys_found')}[/warn]")
             time.sleep(2)
             return
-            
-        # Display available keys
-        table = Table(
-            title=self.get_text("table_header_name"),
-            show_header=True,
-            header_style=f"bold {PALETTE['lavender']}",
-            border_style=PALETTE["border"],
-            box=ROUNDED,
-            style=f"on {PALETTE['panel']}",
-        )
-        table.add_column(self.get_text("table_header_name"), style=PALETTE["sky"])
-        table.add_column(self.get_text("table_header_created"), style=PALETTE["mint"])
-        
-        for key in keys:
-            table.add_row(key['name'], key.get('created_at', 'Unknown'))
-            
-        self.console.print(Align.center(table))
+
+        self.console.show_cursor(False)
+        phase = 0.0
+        hint = self.get_text("nav_hint")
+        frame = self._build_key_list_frame(keys, phase, hint=hint)
+
+        try:
+            with Live(frame, console=self.console, refresh_per_second=4, transient=True, screen=True) as live:
+                stop_event = threading.Event()
+
+                def tick():
+                    nonlocal phase
+                    while not stop_event.is_set():
+                        phase = (phase + 0.08) % 1.0
+                        live.update(self._build_key_list_frame(keys, phase, hint=hint))
+                        stop_event.wait(0.25)
+
+                timer = threading.Thread(target=tick, daemon=True)
+                timer.start()
+
+                while True:
+                    key = readchar.readkey()
+                    if key in (readchar.key.ENTER, "q", "Q", readchar.key.ESC, readchar.key.CTRL_C):
+                        stop_event.set()
+                        break
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.console.show_cursor(True)
+    
+    def remove_key(self):
+        """Remove an existing key via arrow-key selection."""
+        keys = self.storage.get_keys()
+        if not keys:
+            self.clear_screen()
+            self.print_banner()
+            self.print_centered(f"[warn]{self.get_text('error_no_keys_found')}[/warn]")
+            time.sleep(2)
+            return
+
+        self.console.show_cursor(False)
+        phase = 0.0
+        selected_index = 0
+        update_lock = threading.Lock()
+        hint = self.get_text("prompt_remove_key")
+
+        try:
+            with Live(
+                self._build_key_list_frame(keys, phase, selected_index, "status_remove_key", hint),
+                console=self.console, refresh_per_second=4, transient=True, screen=True,
+            ) as live:
+                stop_event = threading.Event()
+
+                def safe_update():
+                    with update_lock:
+                        live.update(self._build_key_list_frame(keys, phase, selected_index, "status_remove_key", hint))
+
+                def tick():
+                    nonlocal phase
+                    while not stop_event.is_set():
+                        phase = (phase + 0.08) % 1.0
+                        safe_update()
+                        stop_event.wait(0.25)
+
+                timer = threading.Thread(target=tick, daemon=True)
+                timer.start()
+
+                while True:
+                    key = readchar.readkey()
+
+                    if key in ("q", "Q", readchar.key.ESC, readchar.key.CTRL_C):
+                        stop_event.set()
+                        return
+                    elif key in (readchar.key.UP, "k"):
+                        selected_index = (selected_index - 1) % len(keys)
+                        safe_update()
+                    elif key in (readchar.key.DOWN, "j"):
+                        selected_index = (selected_index + 1) % len(keys)
+                        safe_update()
+                    elif key in (readchar.key.ENTER, readchar.key.RIGHT, "l"):
+                        stop_event.set()
+                        break
+        except KeyboardInterrupt:
+            return
+        finally:
+            self.console.show_cursor(True)
+
+        # Confirm removal
+        self.clear_screen()
+        self.print_banner()
+        name = keys[selected_index]['name']
+        self.print_centered(f"[warn]{self.get_text('prompt_remove_key')}:[/warn] [bold]{name}[/bold]")
         print()
-        
-        name = self.ask_centered(self.get_text("prompt_remove_key"))
-        print()
-        
-        if self.storage.remove_key(name):
-            self.print_centered(f"[ok]Successfully removed key: {name}[/ok]")
+        confirm = self.ask_centered("[bold]Confirm? (y/n)[/bold]", default="n")
+        if confirm.lower() in ("y", "yes"):
+            if self.storage.remove_key(name):
+                self.print_centered(f"[ok]Successfully removed key: {name}[/ok]")
+            else:
+                self.print_centered(f"[err]{self.get_text('error_key_not_found').format(name=name)}[/err]")
         else:
-            self.print_centered(f"[err]{self.get_text('error_key_not_found').format(name=name)}[/err]")
-            
+            self.print_centered("[warn]Cancelled.[/warn]")
         time.sleep(2)
     
     def show_help(self):
-        """Display help information."""
-        self.clear_screen()
-        self.print_banner()
-        self.print_centered(self.get_text("status_help"))
-        print()
-        
-        help_text = self.get_text("help_text")
-        
-        self.console.print(Align.center(styled_panel(help_text)))
-        self.wait_for_enter()
+        """Display help information with full-screen atomic render."""
+        self.console.show_cursor(False)
+        phase = 0.0
+        frame = self._build_help_frame(phase)
+
+        try:
+            with Live(frame, console=self.console, refresh_per_second=4, transient=True, screen=True) as live:
+                stop_event = threading.Event()
+
+                def tick():
+                    nonlocal phase
+                    while not stop_event.is_set():
+                        phase = (phase + 0.08) % 1.0
+                        live.update(self._build_help_frame(phase))
+                        stop_event.wait(0.25)
+
+                timer = threading.Thread(target=tick, daemon=True)
+                timer.start()
+
+                while True:
+                    key = readchar.readkey()
+                    if key in (readchar.key.ENTER, "q", "Q", readchar.key.ESC, readchar.key.CTRL_C):
+                        stop_event.set()
+                        break
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.console.show_cursor(True)
     
     def import_key(self):
         """Import a key from an otpauth URI or QR code image."""
