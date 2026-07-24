@@ -31,6 +31,41 @@ class TOTPEncryptedStorage:
             return True
         except Exception:
             return False
+
+    def validate_key_input(self, name: str, secret: str) -> tuple[bool, str]:
+        """Validate key input and return (success, message).
+        
+        Returns:
+            (True, "") if valid, (False, error_message) if invalid.
+        """
+        if not name.strip():
+            return False, "error_empty_name"
+        if not secret.strip():
+            return False, "error_empty_secret"
+        if not self.validate_secret(secret):
+            return False, "error_invalid_secret"
+        return True, ""
+
+    def add_key_validated(self, name: str, secret: str, get_text=None) -> tuple[bool, str]:
+        """Add key with full validation. Returns (success, message).
+        
+        Args:
+            name: Key name
+            secret: TOTP secret
+            get_text: Optional i18n function. If None, returns raw key names.
+        """
+        valid, err_key = self.validate_key_input(name, secret)
+        if not valid:
+            msg = get_text(err_key) if get_text else err_key
+            return False, msg
+        
+        success = self.add_key(name, secret)
+        if success:
+            msg = get_text("add_key_success").format(name=name) if get_text else f"Successfully added key: {name}"
+            return True, msg
+        else:
+            msg = get_text("error_duplicate_key").format(name=name) if get_text else f"Duplicate key: {name}"
+            return False, msg
     
     def _get_password(self, key_data: dict) -> str:
         """Get password from key data."""

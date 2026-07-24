@@ -57,6 +57,7 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
 
     BINDINGS = [
         Binding("y", "confirm_yes", "Yes", show=False),
+        Binding("s", "confirm_yes", "Yes", show=False),
         Binding("n", "confirm_no", "No", show=False),
         Binding("escape", "confirm_no", "No", show=False),
     ]
@@ -67,10 +68,13 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="dialog"):
-            yield Label(f"Remove key: {self._name}?", id="question")
+            yield Label(
+                self.app.get_text("delete_confirm_question").format(name=self._name),
+                id="question",
+            )
             with Vertical(classes="btn-row"):
-                yield Button("Yes (y)", id="yes")
-                yield Button("No (n)", id="no")
+                yield Button(self.app.get_text("delete_confirm_yes"), id="yes")
+                yield Button(self.app.get_text("delete_confirm_no"), id="no")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "yes":
@@ -130,10 +134,11 @@ class PasswordScreen(Screen):
 
     def __init__(self):
         super().__init__()
-        self._feedback = None  # None | "copied" | "failed" | "edit_success"
+        self._feedback = None  # None | "copied" | "failed" | "edit_success" | "delete_success" | "delete_failed"
         self._feedback_time = 0.0
         self._feedback_msg = ""
         self._prev_names = []
+        self._cached_keys = []
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -149,15 +154,17 @@ class PasswordScreen(Screen):
         )
         table = self.query_one("#passwords", DataTable)
         table.cursor_type = "row"
+        self._cached_keys = self.app.storage.get_keys()
         self._rebuild_table()
         table.focus()
         self.set_interval(0.25, self._tick)
 
     def _tick(self) -> None:
+        self._cached_keys = self.app.storage.get_keys()
         self._rebuild_table()
 
     def _rebuild_table(self) -> None:
-        keys = self.app.storage.get_keys()
+        keys = self._cached_keys
         table = self.query_one("#passwords", DataTable)
 
         current_names = [k["name"] for k in keys]
@@ -199,7 +206,7 @@ class PasswordScreen(Screen):
 
     def _update_hint(self) -> None:
         hint = self.query_one("#hint", Static)
-        keys = self.app.storage.get_keys()
+        keys = self._cached_keys
         if not keys:
             hint.update(self.app.get_text("error_no_keys_found"))
             hint.styles.color = PALETTE["gold"]
@@ -209,10 +216,16 @@ class PasswordScreen(Screen):
             hint.update(self._feedback_msg)
             hint.styles.color = PALETTE["mint"]
         elif recent and self._feedback == "copied":
-            hint.update(self.app.get_text("password_copied_hint"))
+            hint.update(self.app.get_text("clipboard_copied"))
             hint.styles.color = PALETTE["mint"]
         elif recent and self._feedback == "failed":
-            hint.update("Clipboard unavailable - copy failed")
+            hint.update(self.app.get_text("clipboard_failed"))
+            hint.styles.color = PALETTE["rose"]
+        elif recent and self._feedback == "delete_success":
+            hint.update(self._feedback_msg)
+            hint.styles.color = PALETTE["mint"]
+        elif recent and self._feedback == "delete_failed":
+            hint.update(self._feedback_msg)
             hint.styles.color = PALETTE["rose"]
         else:
             hint.update(self.app.get_text("password_select_hint"))
@@ -220,7 +233,7 @@ class PasswordScreen(Screen):
 
     def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
         """Enter pressed on a row -> copy that password."""
-        keys = self.app.storage.get_keys()
+        keys = self._cached_keys
         row = event.cursor_row
         if not keys or row >= len(keys):
             return
@@ -256,7 +269,7 @@ class PasswordScreen(Screen):
         """Open edit screen for the selected key."""
         from screens.edit_key import EditKeyScreen
 
-        keys = self.app.storage.get_keys()
+        keys = self._cached_keys
         table = self.query_one("#passwords", DataTable)
         row = table.cursor_row
         if not keys or row is None or row >= len(keys):
@@ -268,6 +281,7 @@ class PasswordScreen(Screen):
 
     def _on_edit_complete(self, result: dict | None) -> None:
         if result and result.get("name"):
+            self._cached_keys = self.app.storage.get_keys()
             self._prev_names = []
             self._rebuild_table()
             if result.get("msg"):
@@ -277,7 +291,7 @@ class PasswordScreen(Screen):
 
     def action_delete_key(self) -> None:
         """Delete the selected key after confirmation."""
-        keys = self.app.storage.get_keys()
+        keys = self._cached_keys
         table = self.query_one("#passwords", DataTable)
         row = table.cursor_row
         if not keys or row is None or row >= len(keys):
@@ -288,12 +302,15 @@ class PasswordScreen(Screen):
         def on_confirm(remove: bool) -> None:
             if remove:
                 if self.app.storage.remove_key(name):
-                    # Refresh the table after deletion
-                    self._prev_names = []
-                    self._rebuild_table()
+                    self._feedback = "delete_success"
+                    self._feedback_msg = self.app.get_text("delete_success").format(name=name)
                 else:
-                    # Handle deletion error if needed
-                    pass
+                    self._feedback = "delete_failed"
+                    self._feedback_msg = self.app.get_text("delete_failed").format(name=name)
+                self._feedback_time = time.time()
+                self._cached_keys = self.app.storage.get_keys()
+                self._prev_names = []
+                self._rebuild_table()
 
         self.app.push_screen(ConfirmDeleteScreen(name), on_confirm)
 

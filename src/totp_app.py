@@ -10,6 +10,24 @@ from version import __version__
 _CONFIG_FILE = "config.json"
 _LANG_DIR = os.path.dirname(os.path.abspath(__file__))
 
+_CONFIG_SCHEMA = {
+    "language": {"type": str, "default": "en", "valid": ["en", "pt", "es"]},
+}
+
+
+def _validate_config(raw: dict) -> dict:
+    """Validate config against schema. Returns config with defaults applied."""
+    config = {}
+    for key, spec in _CONFIG_SCHEMA.items():
+        value = raw.get(key)
+        if value is None or not isinstance(value, spec["type"]):
+            config[key] = spec["default"]
+        elif "valid" in spec and value not in spec["valid"]:
+            config[key] = spec["default"]
+        else:
+            config[key] = value
+    return config
+
 
 class TOTPApp(App):
     """Main TOTP application - Textual App."""
@@ -27,11 +45,9 @@ class TOTPApp(App):
     def __init__(self):
         super().__init__()
         self.storage = TOTPEncryptedStorage()
-        self.language = "en"
-        self.translations = {}
         config = self._read_config()
-        if "language" in config:
-            self.language = config["language"]
+        self.language = config["language"]
+        self.translations = {}
         self.load_language(self.language)
 
     def on_mount(self) -> None:
@@ -39,12 +55,13 @@ class TOTPApp(App):
         self.push_screen(MainMenuScreen())
 
     def _read_config(self):
-        """Read config file, return empty dict on any error."""
+        """Read config file, validate, and return with defaults applied."""
         try:
             with open(_CONFIG_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                raw = json.load(f)
         except (OSError, json.JSONDecodeError):
-            return {}
+            raw = {}
+        return _validate_config(raw)
 
     def load_language(self, lang_code):
         path = os.path.join(_LANG_DIR, f"lang_{lang_code}.json")
@@ -83,14 +100,4 @@ class TOTPApp(App):
         ]
 
     def _submit_add_key(self, name, secret):
-        if not name.strip():
-            return False, self.get_text("error_empty_name")
-        if not secret.strip():
-            return False, self.get_text("error_empty_secret")
-        if not self.storage.validate_secret(secret):
-            return False, self.get_text("error_invalid_secret")
-        success = self.storage.add_key(name, secret)
-        if success:
-            return True, f"Successfully added key: {name}"
-        else:
-            return False, self.get_text("error_duplicate_key").format(name=name)
+        return self.storage.add_key_validated(name, secret, get_text=self.get_text)

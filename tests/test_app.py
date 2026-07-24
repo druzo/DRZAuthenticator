@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 from totp_app import TOTPApp
 
 
-@patch('totp_app.TOTPApp._read_config', return_value={})
+@patch('totp_app.TOTPApp._read_config', return_value={"language": "en"})
 def test_init(mock_read_config):
     """Test TOTPApp initialization."""
     app = TOTPApp()
@@ -54,15 +54,16 @@ def test_submit_add_key_empty_secret(mock_storage_add):
     mock_storage_add.assert_not_called()
 
 
+@patch('totp_app.TOTPApp._read_config', return_value={"language": "en"})
 @patch('totp_app.TOTPEncryptedStorage.add_key', return_value=True)
 @patch('totp_app.TOTPEncryptedStorage.validate_secret', return_value=True)
-def test_submit_add_key_success(mock_validate, mock_add):
+def test_submit_add_key_success(mock_validate, mock_add, mock_config):
     """Test successful key submission."""
     app = TOTPApp()
     success, msg = app._submit_add_key("test_name", "JBSWY3DPEHPK3PXP")
 
     assert success is True
-    assert "Successfully" in msg
+    assert "test_name" in msg
     mock_add.assert_called_once()
 
 

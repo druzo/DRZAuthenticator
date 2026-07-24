@@ -96,7 +96,7 @@ class AddKeyScreen(Screen):
         table = self.query_one("#keys", DataTable)
         table.clear()
         for key in self.app.storage.get_keys():
-            table.add_row(key["name"], key.get("created_at", "Unknown"))
+            table.add_row(key["name"], key.get("created_at", self.app.get_text("created_at_unknown")))
 
     def _show_message(self, message: str, ok: bool) -> None:
         label = self.query_one("#message", Label)

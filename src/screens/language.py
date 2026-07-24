@@ -75,7 +75,7 @@ class LanguageScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
         with Vertical(id="container"):
-            yield Static("Select Language / Idioma / Idioma", id="header")
+            yield Static(self.app.get_text("language_title"), id="header")
             yield OptionList(id="lang-options")
             yield Static("", id="status")
         yield Footer()

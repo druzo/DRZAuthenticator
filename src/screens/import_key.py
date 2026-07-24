@@ -64,10 +64,10 @@ class ImportScreen(Screen):
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
         with Vertical(id="form"):
-            yield Label("Import from URI", id="title")
-            yield Label("Paste otpauth:// URI", classes="field-label")
+            yield Label(self.app.get_text("import_title"), id="title")
+            yield Label(self.app.get_text("prompt_uri"), classes="field-label")
             yield Input(id="uri", placeholder="otpauth://totp/...")
-            yield Button("Import", id="submit")
+            yield Button(self.app.get_text("import_button"), id="submit")
             yield Label("", id="message")
         yield Footer()
 
@@ -83,7 +83,7 @@ class ImportScreen(Screen):
     def _do_import(self) -> None:
         uri = self.query_one("#uri", Input).value.strip()
         if not uri:
-            self._show_message("No URI provided", False)
+            self._show_message(self.app.get_text("error_no_uri"), False)
             return
 
         try:
@@ -98,14 +98,18 @@ class ImportScreen(Screen):
 
             success = self.app.storage.add_key(name, secret)
             if success:
-                self._show_message(f"Successfully imported '{name}'", True)
+                self._show_message(
+                    self.app.get_text("import_success").format(name=name), True
+                )
                 self.query_one("#uri", Input).value = ""
             else:
-                self._show_message("Failed to import (may already exist)", False)
+                self._show_message(self.app.get_text("error_import_exists"), False)
         except ImportError:
-            self._show_message("pyotp required for URI parsing", False)
+            self._show_message(self.app.get_text("error_pyotp_required"), False)
         except Exception as e:
-            self._show_message(f"Import failed: {e}", False)
+            self._show_message(
+                self.app.get_text("error_import_generic").format(error=e), False
+            )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "submit":
