@@ -77,12 +77,9 @@ def test_submit_add_key_duplicate(mock_validate, mock_add):
     assert "already exists" in msg
 
 
-def test_banner_width_selection():
-    """Big art picked for wide terminals, small for narrow."""
-    from ui_theme import render_banner, BANNER_ART_BIG, BANNER_ART_SMALL
-    wide = render_banner(0.0, width=200)
-    narrow = render_banner(0.0, width=100)
-    wide_lines = len(str(wide).split("\n"))
-    narrow_lines = len(str(narrow).split("\n"))
-    assert wide_lines == len(BANNER_ART_BIG)
-    assert narrow_lines == len(BANNER_ART_SMALL)
+def test_banner_renders():
+    """Banner renders with correct number of lines."""
+    from ui_theme import render_banner, BANNER_ART
+    banner = render_banner(0.0)
+    lines = len(str(banner).split("\n"))
+    assert lines == len(BANNER_ART)

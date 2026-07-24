@@ -1,4 +1,4 @@
-"""UI theme and animated banner for DRZAuthenticator."""
+"""UI theme and animated banner for DRZ Authenticator."""
 
 import os
 from typing import Optional
@@ -53,33 +53,15 @@ THEME = Theme({
     "hint":         f"italic {PALETTE['text_dim']}",
 })
 
-# ASCII-art "DRZ AUTHENTICATOR" — small variant (narrow terminals)
-BANNER_ART_SMALL = [
-    " ____  ____  _____",
-    "|  _ \\/  _ \\| ____|",
-    "| | | | | | |  _|  ",
-    "| |_| | |_| | |___ ",
-    "|____/|____/|_____|",
-    "",
-    "    _   _     ___ _   _ _____    ____ _   _ ___ _____ ____  ",
-    "   / \\ | | | | _| \\ | |_   _|  / ___| | | / __|_   _/ ___| ",
-    "  / _ \\| | | || ||  \\| | | |   | |   | |/ / /_  | | \\___ \\  ",
-    " / ___ \\ |_| || || |\\  | | |   | |___|   / / /  | |  ___) | ",
-    "/_/   \\_\\___/|___|_| \\_| |_|    \\____|_|_\\/_/   |_| |____/  ",
+# ASCII-art "DRZ Authenticator"
+BANNER_ART = [
+    "                              ▄──▄  ▄──▄ ───▄",
+    "                              █  ▐▌ █─▄▀ ▄──▀",
+    "                              ▀──▀  ▀  ▀ ▀───",
+    "▄──▄     ▄  ▄           ▄  ▄         ▄         ",
+    "█──█ ▄ ▄ █─ █─▄ ▄─▄ ▄─▄ █─ ▄ ▄──  ─▄ █─ ▄─▄ ▄─▄",
+    "▀  ▀ ▀─▀ ▀─ ▀ ▀ ▀── ▀ ▀ ▀─ ▀ ▀── ▀─▀ ▀─ ▀─▀ ▀  ",
 ]
-
-# ASCII-art "DRZ AUTHENTICATOR" — big block variant (wide terminals, ~130 cols)
-BANNER_ART_BIG = [
-    r"▀\▀\▀\   ▀\▀\▀\▀\ ▀\▀\▀\▀\      ▀\▀\▀\▀\ ▀\    ▀\ ▀\▀\▀\▀\ ▀\    ▀\ ▀\▀\▀\▀\ ▀\▀\  ▀\ ▀\▀\▀\▀\ ▀\ ▀\▀\▀\▀\ ▀\▀\▀\▀\ ▀\▀\▀\▀\ ▀\▀\▀\▀\ ▀\▀\▀" "\\",
-    r"▀\    ▀\ ▀\    ▀\       ▀\      ▀\    ▀\ ▀\    ▀\    ▀\    ▀\    ▀\ ▀\       ▀\ ▀\ ▀\    ▀\    ▀\ ▀\       ▀\    ▀\    ▀\    ▀\    ▀\ ▀\    ▀" "\\",
-    r"▀\    ▀\ ▀\▀\▀\▀\     ▀\        ▀ ▀\▀\▀\ ▀\    ▀\    ▀\    ▀\▀\▀\▀\ ▀\▀\▀\   ▀\ ▀\ ▀\    ▀\    ▀\ ▀\       ▀ ▀\▀\▀\    ▀\    ▀\    ▀\ ▀\▀\▀" "\\",
-    r"▀\    ▀\ ▀\  ▀\      ▀\         ▀\    ▀\ ▀\    ▀\    ▀\    ▀\    ▀\ ▀\       ▀\ ▀\ ▀\    ▀\    ▀\ ▀\       ▀\    ▀\    ▀\    ▀\    ▀\ ▀\  ▀\  ",
-    r"▀\    ▀\ ▀\   ▀\   ▀\           ▀\    ▀\ ▀\    ▀\    ▀\    ▀\    ▀\ ▀\       ▀\ ▀\ ▀\    ▀\    ▀  ▀\       ▀\    ▀\    ▀\    ▀\    ▀\ ▀\   ▀\ ",
-    r"▀\▀\▀\▀\ ▀\    ▀\ ▀\▀\▀\▀\      ▀\    ▀\ ▀\▀\▀\▀\    ▀\    ▀\    ▀\ ▀\▀\▀\▀\ ▀\  ▀\▀\    ▀\    ▀\ ▀\▀\▀\▀\ ▀\    ▀\    ▀\    ▀\▀\▀\▀\ ▀\    ▀\ ",
-]
-
-# Minimum console width needed to render the big banner without wrapping
-BANNER_BIG_MIN_WIDTH = 135
 
 
 def _gradient_color(pos: float, phase: float) -> str:
@@ -102,17 +84,13 @@ def _lerp_hex(c1: str, c2: str, t: float) -> str:
 
 
 def render_banner(phase: float = 0.0, width: Optional[int] = None) -> Text:
-    """Render the DRZ AUTHENTICATOR banner with a sweeping pastel gradient.
+    """Render the DRZ Authenticator banner with a sweeping pastel gradient.
 
     `phase` shifts the gradient horizontally to animate. Returns a Rich Text.
-    `width`: console width; picks big block art when wide enough, else small.
     """
-    if width is None:
-        width = Console().size.width
-    art = BANNER_ART_BIG if width >= BANNER_BIG_MIN_WIDTH else BANNER_ART_SMALL
     text = Text()
-    max_len = max(len(line) for line in art)
-    for row_i, line in enumerate(art):
+    max_len = max(len(line) for line in BANNER_ART)
+    for row_i, line in enumerate(BANNER_ART):
         for col_i, ch in enumerate(line):
             if ch == " ":
                 text.append(" ")
@@ -120,6 +98,6 @@ def render_banner(phase: float = 0.0, width: Optional[int] = None) -> Text:
             pos = (col_i / max_len + row_i * 0.04) % 1.0
             color = _gradient_color(pos, phase)
             text.append(ch, style=f"bold {color}")
-        if row_i != len(art) - 1:
+        if row_i != len(BANNER_ART) - 1:
             text.append("\n")
     return text
