@@ -9,6 +9,7 @@ from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Static
 
 from ui_theme import PALETTE
+from screens.remove_key import ConfirmDeleteScreen
 
 
 class PasswordScreen(Screen):
@@ -51,6 +52,7 @@ class PasswordScreen(Screen):
         Binding("escape", "back", "Back"),
         Binding("q", "back", "Back", show=False),
         Binding("e", "edit_key", "Edit"),
+        Binding("delete", "delete_key", "Delete"),
     ]
 
     def __init__(self):
@@ -199,6 +201,28 @@ class PasswordScreen(Screen):
                 self._feedback = "edit_success"
                 self._feedback_msg = result["msg"]
                 self._feedback_time = time.time()
+
+    def action_delete_key(self) -> None:
+        """Delete the selected key after confirmation."""
+        keys = self.app.storage.get_keys()
+        table = self.query_one("#passwords", DataTable)
+        row = table.cursor_row
+        if not keys or row is None or row >= len(keys):
+            return
+            
+        name = keys[row]["name"]
+
+        def on_confirm(remove: bool) -> None:
+            if remove:
+                if self.app.storage.remove_key(name):
+                    # Refresh the table after deletion
+                    self._prev_names = []
+                    self._rebuild_table()
+                else:
+                    # Handle deletion error if needed
+                    pass
+
+        self.app.push_screen(ConfirmDeleteScreen(name), on_confirm)
 
     def action_back(self) -> None:
         self.app.pop_screen()
