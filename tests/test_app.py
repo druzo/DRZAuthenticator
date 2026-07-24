@@ -92,47 +92,31 @@ def test_display_menu(mock_arrow_menu):
     # returned the key of the first item
     assert choice == "1"
 
-@patch('totp_app.TOTPApp.ask_centered')
-@patch('totp_app.TOTPEncryptedStorage.add_key')
-def test_add_key_valid_input(mock_storage_add, mock_ask_centered):
-    """Test adding key with valid input."""
-    mock_ask_centered.side_effect = ["test_name", "test_secret"]
-    mock_storage_add.return_value = True
-    
+@patch('totp_app.TOTPApp._add_key_form')
+def test_add_key_valid_input(mock_add_key_form):
+    """Test add_key delegates to the interactive form."""
     app = TOTPApp()
     app.add_key()
-    
-    # Verify methods were called
-    assert mock_ask_centered.call_count == 2
-    mock_storage_add.assert_called_once_with("test_name", "test_secret")
 
-@patch('totp_app.TOTPApp.ask_centered')
-@patch('totp_app.TOTPEncryptedStorage.add_key')
-def test_add_key_empty_name(mock_storage_add, mock_ask_centered):
-    """Test adding key with empty name."""
-    mock_ask_centered.side_effect = ["", "test_secret"]
-    
-    app = TOTPApp()
-    with patch('time.sleep') as mock_sleep:
-        app.add_key()
-        
-        # Should show error and sleep
-        assert mock_sleep.called
-        mock_storage_add.assert_not_called()
+    mock_add_key_form.assert_called_once()
 
-@patch('totp_app.TOTPApp.ask_centered')
 @patch('totp_app.TOTPEncryptedStorage.add_key')
-def test_add_key_empty_secret(mock_storage_add, mock_ask_centered):
-    """Test adding key with empty secret."""
-    mock_ask_centered.side_effect = ["test_name", ""]
-    
+def test_add_key_empty_name(mock_storage_add):
+    """Test submitting key with empty name."""
     app = TOTPApp()
-    with patch('time.sleep') as mock_sleep:
-        app.add_key()
-        
-        # Should show error and sleep
-        assert mock_sleep.called
-        mock_storage_add.assert_not_called()
+    success, _msg = app._submit_add_key("", "JBSWY3DPEHPK3PXP")
+
+    assert success is False
+    mock_storage_add.assert_not_called()
+
+@patch('totp_app.TOTPEncryptedStorage.add_key')
+def test_add_key_empty_secret(mock_storage_add):
+    """Test submitting key with empty secret."""
+    app = TOTPApp()
+    success, _msg = app._submit_add_key("test_name", "")
+
+    assert success is False
+    mock_storage_add.assert_not_called()
 
 @patch('totp_app.TOTPEncryptedStorage.get_keys')
 def test_show_passwords_no_keys(mock_get_keys):
