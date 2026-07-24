@@ -13,6 +13,9 @@ class TOTPEncryptedStorage:
         self.keys_file = os.path.join(os.path.dirname(__file__), filename)
         # Store password if provided (for caching session-wide)
         self._password = password
+        # Cache for decrypted keys
+        self._keys_cache = None
+        self._cache_mtime = None
         
     def validate_secret(self, secret: str) -> bool:
         """Validate that a TOTP secret is base32 encoded and valid."""
@@ -84,7 +87,21 @@ class TOTPEncryptedStorage:
         try:
             # Use key data for password derivation
             password = self._get_password({})
-            return load_encrypted_keys(self.keys_file, password)
+            mtime = os.path.getmtime(self.keys_file)
+            
+            # Check if cached version is still valid
+            if (self._keys_cache is not None and 
+                self._cache_mtime == mtime):
+                return self._keys_cache
+            
+            # Load and decrypt keys
+            decrypted_keys = load_encrypted_keys(self.keys_file, password)
+            
+            # Cache the result
+            self._keys_cache = decrypted_keys
+            self._cache_mtime = mtime
+            
+            return decrypted_keys
         except Exception as e:
             # If file creation fails during testing, let the operation proceed
             print(f"Warning: Could not load keys - {e}")
@@ -95,7 +112,14 @@ class TOTPEncryptedStorage:
         try:
             # Use key data for password derivation
             password = self._get_password({})
-            return save_encrypted_keys(self.keys_file, keys, password)
+            success = save_encrypted_keys(self.keys_file, keys, password)
+            
+            if success:
+                # Update cache with new content and mtime
+                self._keys_cache = keys
+                self._cache_mtime = os.path.getmtime(self.keys_file)
+                
+            return success
         except Exception as e:
             # For any exception during save (including test mocks), return False
             print(f"Warning: Could not save keys - {e}")

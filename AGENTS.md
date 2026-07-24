@@ -61,5 +61,9 @@ Delete that directory to clear icon cache.
 ### Icon Rendering
 
 Uses `textual-image` (`Image` widget) for full-resolution icon display.
-Auto-detects terminal protocol: Kitty TGP → Sixel → Unicode fallback.
-Icons rendered at 12×2 cells in each password row via `PasswordRow` widget (custom row widget, replaces DataTable).
+Render mode configurable via `icon_render_mode` in `config.json`:
+`auto` (default) | `tgp` | `sixel` | `halfcell` | `unicode`.
+Auto-detects terminal protocol: Kitty TGP → Sixel → halfcell fallback.
+**Note**: terminals that answer the TGP probe but don't render it (Warp, Konsole, WezTerm)
+need `"icon_render_mode": "halfcell"` or icons stay invisible.
+Icons rendered at 16×16 cells in each password row via `PasswordRow` widget (custom row widget, replaces DataTable).

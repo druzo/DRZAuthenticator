@@ -9,6 +9,14 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+# Pre-import to speed up entry to list screen:
+# This warms up textual_image terminal capabilities before Textual starts,
+# avoiding timeout waits on first navigation to PasswordScreen.
+try:
+    import screens.passwords  # Pulls in icon_fetcher (requests/bs4/PIL), password_row, textual_image
+except Exception:
+    pass
+
 from totp_app import TOTPApp
 
 

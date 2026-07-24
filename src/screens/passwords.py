@@ -9,7 +9,7 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Footer, Header, Label, Static
 
-from icon_fetcher import fetch_icon
+from icon_fetcher import fetch_icon, cached_icon_path
 from screens.password_row import PasswordRow
 from ui_theme import PALETTE
 
@@ -221,10 +221,35 @@ class PasswordScreen(Screen):
         for i, row in enumerate(rows):
             if i < len(keys):
                 key_uri = keys[i].get("key_uri", "")
-                if key_uri in self._icon_paths:
-                    row.set_icon(self._icon_paths[key_uri])
+                self._maybe_fetch_icon(key_uri, row)
         rows[0].focus()
         self._update_codes()
+
+    def _maybe_fetch_icon(self, key_uri: str, row: PasswordRow | None = None) -> None:
+        """Render icon from cache instantly, or start background fetch if missing.
+
+        1. Cache hit (memory or disk) -> render immediately, no thread.
+        2. Cache miss -> background thread downloads to cache dir.
+        3. Download finish -> _on_icon_fetched renders into list.
+        """
+        if not key_uri:
+            return
+        # Already resolved this session
+        if key_uri in self._icon_paths:
+            if row is not None:
+                row.set_icon(self._icon_paths[key_uri])
+            return
+        # Disk cache hit -> render instantly, no thread
+        cache_path = cached_icon_path(key_uri)
+        if cache_path:
+            self._icon_paths[key_uri] = cache_path
+            if row is not None:
+                row.set_icon(cache_path)
+            return
+        # Miss -> background download (guard against duplicate threads)
+        if key_uri not in self._fetching:
+            self._fetching.add(key_uri)
+            self._start_icon_fetch(key_uri)
 
     def _update_codes(self) -> None:
         keys = self._cached_keys
@@ -251,11 +276,8 @@ class PasswordScreen(Screen):
             except Exception:
                 rows[i].update_codes("Error", "", "")
 
-            # Kick off icon fetch if URI present and not yet fetched/fetching
-            key_uri = key.get("key_uri", "")
-            if key_uri and key_uri not in self._icon_paths and key_uri not in self._fetching:
-                self._fetching.add(key_uri)
-                self._start_icon_fetch(key_uri)
+            # Kick off icon fetch for keys without a resolved icon
+            self._maybe_fetch_icon(key.get("key_uri", ""))
 
     def _update_hint(self) -> None:
         hint = self.query_one("#hint", Static)

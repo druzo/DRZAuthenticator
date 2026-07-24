@@ -1,10 +1,67 @@
+import json
+import os
+
 from textual.app import ComposeResult
 from textual.widget import Widget
 from textual.widgets import Label, Static
 
+
+def _icon_render_mode() -> str:
+    """Read icon_render_mode from config.json. Default 'auto'."""
+    try:
+        with open("config.json", "r", encoding="utf-8") as f:
+            mode = json.load(f).get("icon_render_mode", "auto")
+        return mode if mode in ("auto", "tgp", "sixel", "halfcell", "unicode") else "auto"
+    except (OSError, json.JSONDecodeError):
+        return "auto"
+
+
+def _import_tui_image():
+    """Import textual_image widget class with safety patches.
+
+    - Patches get_cell_size: upstream crashes with ZeroDivisionError when the
+      terminal reports columns=0 (dumb terminals, some ptys).
+    - Honors icon_render_mode config to bypass auto-detection: some terminals
+      (Warp, Konsole, WezTerm) answer the TGP probe but don't render
+      textual_image's TGP placeholders -> invisible icons.
+    """
+    import textual_image._terminal as _ti_terminal
+
+    _orig_get_cell_size = _ti_terminal.get_cell_size
+
+    def _safe_get_cell_size():
+        try:
+            size = _orig_get_cell_size()
+            if size.width > 0 and size.height > 0:
+                return size
+        except Exception:
+            pass
+        fallback = _ti_terminal.CellSize(10, 20)  # VT340 default
+        setattr(_orig_get_cell_size, "_result", fallback)
+        return fallback
+
+    _ti_terminal.get_cell_size = _safe_get_cell_size
+
+    from textual_image.widget import (
+        Image as AutoImage,
+        TGPImage,
+        SixelImage,
+        HalfcellImage,
+        UnicodeImage,
+    )
+
+    return {
+        "auto": AutoImage,
+        "tgp": TGPImage,
+        "sixel": SixelImage,
+        "halfcell": HalfcellImage,
+        "unicode": UnicodeImage,
+    }[_icon_render_mode()]
+
+
 try:
-    from textual_image.widget import Image as TUIImage
-except ImportError:
+    TUIImage = _import_tui_image()
+except Exception:
     TUIImage = None
 
 from ui_theme import PALETTE

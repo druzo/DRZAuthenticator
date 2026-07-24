@@ -16,6 +16,12 @@ def _cache_path(uri: str) -> str:
     return os.path.join(_CACHE_DIR, hashlib.sha256(uri.encode()).hexdigest() + ".png")
 
 
+def cached_icon_path(uri: str) -> str | None:
+    """Check if icon is already cached for *uri*. Returns path if found, None otherwise."""
+    cache_file = _cache_path(uri)
+    return cache_file if os.path.isfile(cache_file) else None
+
+
 def fetch_icon(key_uri: str) -> str | None:
     """Fetch favicon for *key_uri*. Returns cached PNG path or None."""
     if not key_uri or not key_uri.strip():

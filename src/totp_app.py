@@ -12,6 +12,7 @@ _LANG_DIR = os.path.dirname(os.path.abspath(__file__))
 
 _CONFIG_SCHEMA = {
     "language": {"type": str, "default": "en", "valid": ["en", "pt", "es"]},
+    "icon_render_mode": {"type": str, "default": "auto", "valid": ["auto", "tgp", "sixel", "halfcell", "unicode"]},
 }
 
 
