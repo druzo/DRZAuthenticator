@@ -5,11 +5,84 @@ import pyotp
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
-from textual.screen import Screen
-from textual.widgets import DataTable, Footer, Header, Static
+from textual.screen import ModalScreen, Screen
+from textual.widgets import Button, DataTable, Footer, Header, Label, Static
 
 from ui_theme import PALETTE
-from screens.remove_key import ConfirmDeleteScreen
+
+
+class ConfirmDeleteScreen(ModalScreen[bool]):
+    """Modal confirmation dialog for key deletion."""
+
+    CSS = f"""
+    ConfirmDeleteScreen {{
+        background: {PALETTE['bg']};
+        align: center middle;
+    }}
+    #dialog {{
+        width: 50;
+        height: auto;
+        background: {PALETTE['panel']};
+        border: round {PALETTE['rose']};
+        padding: 2 3;
+        align: center middle;
+    }}
+    #question {{
+        width: 100%;
+        text-align: center;
+        color: {PALETTE['peach']};
+        text-style: bold;
+        margin-bottom: 2;
+    }}
+    .btn-row {{
+        width: 100%;
+        height: 3;
+        align: center middle;
+    }}
+    Button {{
+        width: 15;
+        margin: 0 1;
+    }}
+    #yes {{
+        background: {PALETTE['panel_dim']};
+        color: {PALETTE['mint']};
+        border: round {PALETTE['mint']};
+    }}
+    #no {{
+        background: {PALETTE['panel_dim']};
+        color: {PALETTE['rose']};
+        border: round {PALETTE['rose']};
+    }}
+    """
+
+    BINDINGS = [
+        Binding("y", "confirm_yes", "Yes", show=False),
+        Binding("n", "confirm_no", "No", show=False),
+        Binding("escape", "confirm_no", "No", show=False),
+    ]
+
+    def __init__(self, name: str):
+        super().__init__()
+        self._name = name
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="dialog"):
+            yield Label(f"Remove key: {self._name}?", id="question")
+            with Vertical(classes="btn-row"):
+                yield Button("Yes (y)", id="yes")
+                yield Button("No (n)", id="no")
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "yes":
+            self.dismiss(True)
+        else:
+            self.dismiss(False)
+
+    def action_confirm_yes(self) -> None:
+        self.dismiss(True)
+
+    def action_confirm_no(self) -> None:
+        self.dismiss(False)
 
 
 class PasswordScreen(Screen):

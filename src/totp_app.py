@@ -79,8 +79,6 @@ class TOTPApp(App):
             ("3", self.get_text("menu_option_3")),
             ("4", self.get_text("menu_option_4")),
             ("5", self.get_text("menu_option_5")),
-            ("6", "Options"),
-            ("7", self.get_text("menu_option_7")),
             ("0", self.get_text("menu_option_0")),
         ]
 

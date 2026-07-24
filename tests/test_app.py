@@ -3,7 +3,8 @@ from unittest.mock import Mock, patch
 from totp_app import TOTPApp
 
 
-def test_init():
+@patch('totp_app.TOTPApp._read_config', return_value={})
+def test_init(mock_read_config):
     """Test TOTPApp initialization."""
     app = TOTPApp()
     assert hasattr(app, 'storage')
@@ -28,7 +29,7 @@ def test_menu_items():
     """Test menu items build correctly."""
     app = TOTPApp()
     items = app.menu_items()
-    assert len(items) == 8
+    assert len(items) == 6
     assert items[0][0] == "1"
     assert items[-1][0] == "0"
 

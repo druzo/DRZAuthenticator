@@ -143,18 +143,12 @@ class MainMenuScreen(Screen):
             from screens.passwords import PasswordScreen
             self.app.push_screen(PasswordScreen())
         elif key == "3":
-            from screens.key_list import KeyListScreen
-            self.app.push_screen(KeyListScreen())
-        elif key == "4":
-            from screens.remove_key import RemoveKeyScreen
-            self.app.push_screen(RemoveKeyScreen())
-        elif key == "5":
             from screens.help import HelpScreen
             self.app.push_screen(HelpScreen())
-        elif key == "6":
+        elif key == "4":
             from screens.language import LanguageScreen
             self.app.push_screen(LanguageScreen())
-        elif key == "7":
+        elif key == "5":
             from screens.import_key import ImportScreen
             self.app.push_screen(ImportScreen())
         elif key == "0":
