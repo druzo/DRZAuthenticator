@@ -88,14 +88,7 @@ class LanguageScreen(Screen):
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         code, name = self.LANGUAGES[event.option_index]
         self.app.set_language(code)
-        status = self.query_one("#status", Static)
-        if code == "en":
-            status.update("Language changed to English")
-        elif code == "pt":
-            status.update("Idioma alterado para Portugues")
-        elif code == "es":
-            status.update("Idioma cambiado a Espanol")
-        status.styles.color = PALETTE["mint"]
+        self.app.pop_screen()
 
     def action_back(self) -> None:
         self.app.pop_screen()

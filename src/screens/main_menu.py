@@ -98,6 +98,21 @@ class MainMenuScreen(Screen):
         self._update_banner()
         self.set_interval(0.25, self._tick_banner)
 
+    def on_screen_resume(self) -> None:
+        """Re-render translated text when returning to this screen."""
+        self._refresh_texts()
+
+    def _refresh_texts(self) -> None:
+        self.query_one("#menu-title", Static).update(
+            self.app.get_text("menu_title")
+        )
+        self.query_one("#nav-hint", Static).update(
+            self.app.get_text("nav_hint")
+        )
+        option_list = self.query_one("#menu-options", OptionList)
+        option_list.clear_options()
+        self._populate_options()
+
     def _populate_options(self) -> None:
         option_list = self.query_one("#menu-options", OptionList)
         items = self.app.menu_items()
