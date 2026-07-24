@@ -36,8 +36,15 @@
     "table_cell_valid": "Válida",
     "table_cell_expired": "Expirada",
     "nav_hint": "↑/↓ navegar • Enter seleccionar • q volver",
-    "password_select_hint": "↑/↓ navegar • Enter copiar contraseña • q volver",
+    "password_select_hint": "↑/↓ navegar • Enter copiar contraseña • E editar • q volver",
     "password_copied_hint": "¡Copiado al portapapeles!",
+    "edit_key_title": "Editar Nombre de Clave",
+    "edit_key_button": "Guardar",
+    "edit_key_back_button": "Volver",
+    "edit_key_success": "¡Clave renombrada con éxito!",
+    "error_duplicate_name": "¡Clave '{name}' ya existe!",
+    "error_empty_edit_name": "¡El nombre no puede estar vacío!",
+    "prompt_edit_key_name": "Ingrese nuevo nombre de clave",
     "add_key_button": "Agregar Clave",
     "form_nav_hint": "Tab navegar • Ctrl+C/V copiar/pegar • Enter enviar • Esc volver"
 }

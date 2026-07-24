@@ -92,6 +92,37 @@ class TOTPEncryptedStorage:
         keys.append(new_key)
         return self.save_keys(keys)
     
+    def rename_key(self, old_name: str, new_name: str) -> bool:
+        """Rename a TOTP key. Returns False if old not found or new name exists."""
+        if not new_name.strip():
+            return False
+
+        keys = self.load_keys()
+
+        # Check old name exists
+        found = False
+        for key in keys:
+            if key.get('name') == old_name:
+                found = True
+                break
+        if not found:
+            return False
+
+        # Check new name doesn't already exist (unless same as old)
+        if new_name != old_name:
+            for key in keys:
+                if key.get('name') == new_name:
+                    return False
+
+        # Update the key
+        for key in keys:
+            if key.get('name') == old_name:
+                key['name'] = new_name
+                key['password'] = self._get_password(key)
+                break
+
+        return self.save_keys(keys)
+
     def remove_key(self, name: str) -> bool:
         """Remove a TOTP key by name."""
         keys = self.load_keys()

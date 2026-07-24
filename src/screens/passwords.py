@@ -50,12 +50,15 @@ class PasswordScreen(Screen):
     BINDINGS = [
         Binding("escape", "back", "Back"),
         Binding("q", "back", "Back", show=False),
+        Binding("e", "edit_key", "Edit"),
     ]
 
     def __init__(self):
         super().__init__()
-        self._feedback = None  # None | "copied" | "failed"
+        self._feedback = None  # None | "copied" | "failed" | "edit_success"
         self._feedback_time = 0.0
+        self._feedback_msg = ""
+        self._prev_names = []
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -82,8 +85,10 @@ class PasswordScreen(Screen):
         keys = self.app.storage.get_keys()
         table = self.query_one("#passwords", DataTable)
 
-        # Rebuild structure only when row count changes (keeps cursor position)
-        if table.row_count != len(keys):
+        current_names = [k["name"] for k in keys]
+        # Rebuild structure when row count changes OR names changed
+        if table.row_count != len(keys) or current_names != self._prev_names:
+            self._prev_names = current_names
             table.clear(columns=True)
             table.add_columns(
                 "#",
@@ -124,8 +129,11 @@ class PasswordScreen(Screen):
             hint.update(self.app.get_text("error_no_keys_found"))
             hint.styles.color = PALETTE["gold"]
             return
-        recent = self._feedback_time and time.time() - self._feedback_time < 2.0
-        if recent and self._feedback == "copied":
+        recent = self._feedback_time and time.time() - self._feedback_time < 3.0
+        if recent and self._feedback == "edit_success":
+            hint.update(self._feedback_msg)
+            hint.styles.color = PALETTE["mint"]
+        elif recent and self._feedback == "copied":
             hint.update(self.app.get_text("password_copied_hint"))
             hint.styles.color = PALETTE["mint"]
         elif recent and self._feedback == "failed":
@@ -168,6 +176,29 @@ class PasswordScreen(Screen):
                 pass
             time.sleep(0.05)
         return False
+
+    def action_edit_key(self) -> None:
+        """Open edit screen for the selected key."""
+        from screens.edit_key import EditKeyScreen
+
+        keys = self.app.storage.get_keys()
+        table = self.query_one("#passwords", DataTable)
+        row = table.cursor_row
+        if not keys or row is None or row >= len(keys):
+            return
+        self.app.push_screen(
+            EditKeyScreen(row, keys[row]["name"]),
+            callback=self._on_edit_complete,
+        )
+
+    def _on_edit_complete(self, result: dict | None) -> None:
+        if result and result.get("name"):
+            self._prev_names = []
+            self._rebuild_table()
+            if result.get("msg"):
+                self._feedback = "edit_success"
+                self._feedback_msg = result["msg"]
+                self._feedback_time = time.time()
 
     def action_back(self) -> None:
         self.app.pop_screen()

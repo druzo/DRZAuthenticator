@@ -36,8 +36,15 @@
     "table_cell_valid": "Válida",
     "table_cell_expired": "Expirada",
     "nav_hint": "↑/↓ navegar • Enter selecionar • q voltar",
-    "password_select_hint": "↑/↓ navegar • Enter copiar senha • q voltar",
+    "password_select_hint": "↑/↓ navegar • Enter copiar senha • E editar • q voltar",
     "password_copied_hint": "Copiado para a área de transferência!",
+    "edit_key_title": "Editar Nome da Chave",
+    "edit_key_button": "Salvar",
+    "edit_key_back_button": "Voltar",
+    "edit_key_success": "Chave renomeada com sucesso!",
+    "error_duplicate_name": "Chave '{name}' já existe!",
+    "error_empty_edit_name": "Nome não pode estar vazio!",
+    "prompt_edit_key_name": "Digite o novo nome da chave",
     "add_key_button": "Adicionar Chave",
     "form_nav_hint": "Tab navegar • Ctrl+C/V copiar/colar • Enter submeter • Esc voltar"
 }

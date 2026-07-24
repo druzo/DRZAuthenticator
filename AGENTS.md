@@ -46,3 +46,4 @@ This repository is configured for development, with focus on:
 - Direct Python 3.14 development
 - System-level package management constraints
 - Minimal external tooling requirements
+- For the interface use Textual library
