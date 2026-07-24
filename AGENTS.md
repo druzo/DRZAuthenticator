@@ -47,3 +47,19 @@ This repository is configured for development, with focus on:
 - System-level package management constraints
 - Minimal external tooling requirements
 - For the interface use Textual library
+
+### Dependencies
+
+Core: `pyotp`, `rich`, `textual`, `pyperclip`
+Icon feature: `requests`, `beautifulsoup4`, `pillow`, `textual-image` (all declared in requirements.txt)
+
+### Icon Cache
+
+Fetched favicons cached at `~/.cache/drz_authenticator/icons/<sha256>.png`.
+Delete that directory to clear icon cache.
+
+### Icon Rendering
+
+Uses `textual-image` (`Image` widget) for full-resolution icon display.
+Auto-detects terminal protocol: Kitty TGP → Sixel → Unicode fallback.
+Icons rendered at 12×2 cells in each password row via `PasswordRow` widget (custom row widget, replaces DataTable).

@@ -99,5 +99,5 @@ class TOTPApp(App):
             ("0", self.get_text("menu_option_0")),
         ]
 
-    def _submit_add_key(self, name, secret):
-        return self.storage.add_key_validated(name, secret, get_text=self.get_text)
+    def _submit_add_key(self, name, secret, key_uri=""):
+        return self.storage.add_key_validated(name, secret, key_uri=key_uri, get_text=self.get_text)

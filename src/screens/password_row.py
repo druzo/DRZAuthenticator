@@ -1,0 +1,108 @@
+from textual.app import ComposeResult
+from textual.widget import Widget
+from textual.widgets import Label, Static
+
+try:
+    from textual_image.widget import Image as TUIImage
+except ImportError:
+    TUIImage = None
+
+from ui_theme import PALETTE
+
+
+class PasswordRow(Widget):
+    """Single password row with icon image, name, TOTP code, expiry bar, status."""
+
+    can_focus = True
+
+    DEFAULT_CSS = f"""
+    PasswordRow {{
+        layout: horizontal;
+        height: 16;
+        width: 100%;
+        background: {PALETTE['panel']};
+        padding: 0 1;
+        margin-bottom: 1;
+    }}
+    PasswordRow:focus {{
+        background: {PALETTE['panel_dim']};
+    }}
+    #pw-icon {{
+        width: 16;
+        height: 16;
+        margin-right: 1;
+        content-align: center middle;
+    }}
+    #pw-idx {{
+        width: 3;
+        height: 100%;
+        text-align: right;
+        content-align: center middle;
+        color: {PALETTE['text_dim']};
+        margin-right: 1;
+    }}
+    #pw-name {{
+        width: 1fr;
+        height: 100%;
+        content-align: left middle;
+        color: {PALETTE['lavender']};
+        text-style: bold;
+    }}
+    #pw-code {{
+        width: 10;
+        height: 100%;
+        text-align: center;
+        content-align: center middle;
+        color: {PALETTE['mint']};
+    }}
+    #pw-bar {{
+        width: 24;
+        height: 100%;
+        text-align: center;
+        content-align: center middle;
+        color: {PALETTE['sky']};
+    }}
+    #pw-status {{
+        width: 8;
+        height: 100%;
+        text-align: center;
+        content-align: center middle;
+        color: {PALETTE['gold']};
+    }}
+    """
+
+    def __init__(self, row_index: int, key_name: str, key_uri: str = ""):
+        super().__init__()
+        self.row_index = row_index
+        self.key_name = key_name
+        self.key_uri = key_uri
+        self._icon_widget = None
+
+    def compose(self) -> ComposeResult:
+        if TUIImage is not None:
+            self._icon_widget = TUIImage(id="pw-icon")
+            yield self._icon_widget
+        else:
+            yield Static(" ", id="pw-icon")
+        yield Label(str(self.row_index + 1), id="pw-idx")
+        yield Label(self.key_name, id="pw-name")
+        yield Label(" ", id="pw-code")
+        yield Label(" ", id="pw-bar")
+        yield Label(" ", id="pw-status")
+
+    def set_icon(self, path: str) -> None:
+        """Set icon image from a PNG path (called from main thread)."""
+        if self._icon_widget is not None:
+            self._icon_widget.image = path
+
+    def update_codes(self, password: str, bar: str, status: str) -> None:
+        """Update the TOTP code, expiry bar, and status labels."""
+        try:
+            self.query_one("#pw-code", Label).update(password)
+            self.query_one("#pw-bar", Label).update(bar)
+            self.query_one("#pw-status", Label).update(status)
+        except Exception:
+            pass
+
+    def on_click(self) -> None:
+        self.focus()

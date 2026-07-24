@@ -46,12 +46,13 @@ class TOTPEncryptedStorage:
             return False, "error_invalid_secret"
         return True, ""
 
-    def add_key_validated(self, name: str, secret: str, get_text=None) -> tuple[bool, str]:
+    def add_key_validated(self, name: str, secret: str, key_uri: str = "", get_text=None) -> tuple[bool, str]:
         """Add key with full validation. Returns (success, message).
         
         Args:
             name: Key name
             secret: TOTP secret
+            key_uri: Optional site URL for favicon fetching
             get_text: Optional i18n function. If None, returns raw key names.
         """
         valid, err_key = self.validate_key_input(name, secret)
@@ -59,7 +60,7 @@ class TOTPEncryptedStorage:
             msg = get_text(err_key) if get_text else err_key
             return False, msg
         
-        success = self.add_key(name, secret)
+        success = self.add_key(name, secret, key_uri=key_uri)
         if success:
             msg = get_text("add_key_success").format(name=name) if get_text else f"Successfully added key: {name}"
             return True, msg
@@ -100,7 +101,7 @@ class TOTPEncryptedStorage:
             print(f"Warning: Could not save keys - {e}")
             return False
     
-    def add_key(self, name: str, secret: str, digits: int = 6, period: int = 30) -> bool:
+    def add_key(self, name: str, secret: str, digits: int = 6, period: int = 30, key_uri: str = "") -> bool:
         """Add a new TOTP key."""
         # Validate secret before adding it
         if not self.validate_secret(secret):
@@ -118,7 +119,8 @@ class TOTPEncryptedStorage:
             'secret': secret,
             'created_at': datetime.now().isoformat(),
             'digits': digits,
-            'period': period
+            'period': period,
+            'key_uri': key_uri.strip(),
         }
         
         # Add password derived from key metadata for deterministic decryption
@@ -157,6 +159,15 @@ class TOTPEncryptedStorage:
                 break
 
         return self.save_keys(keys)
+
+    def update_key_uri(self, name: str, key_uri: str) -> bool:
+        """Update the key_uri field for a key. Returns False if not found."""
+        keys = self.load_keys()
+        for key in keys:
+            if key.get('name') == name:
+                key['key_uri'] = key_uri.strip()
+                return self.save_keys(keys)
+        return False
 
     def remove_key(self, name: str) -> bool:
         """Remove a TOTP key by name."""

@@ -78,6 +78,8 @@ class AddKeyScreen(Screen):
             yield Input(id="name")
             yield Label(self.app.get_text("prompt_secret"), classes="field-label")
             yield Input(id="secret", password=True)
+            yield Label(self.app.get_text("prompt_key_uri"), classes="field-label")
+            yield Input(id="key_uri")
             yield Button(self.app.get_text("add_key_button"), id="submit")
             yield Label("", id="message")
         yield Footer()
@@ -106,10 +108,12 @@ class AddKeyScreen(Screen):
     def _do_submit(self) -> None:
         name = self.query_one("#name", Input).value
         secret = self.query_one("#secret", Input).value
-        success, message = self.app._submit_add_key(name, secret)
+        key_uri = self.query_one("#key_uri", Input).value
+        success, message = self.app._submit_add_key(name, secret, key_uri)
         if success:
             self.query_one("#name", Input).value = ""
             self.query_one("#secret", Input).value = ""
+            self.query_one("#key_uri", Input).value = ""
             self._reload_keys()
             self.query_one("#name", Input).focus()
         self._show_message(message, success)
@@ -121,6 +125,8 @@ class AddKeyScreen(Screen):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input.id == "name":
             self.query_one("#secret", Input).focus()
+        elif event.input.id == "secret":
+            self.query_one("#key_uri", Input).focus()
         else:
             self._do_submit()
 

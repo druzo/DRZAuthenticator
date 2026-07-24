@@ -1,13 +1,16 @@
+import threading
 import time
 
 import pyperclip
 import pyotp
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import ModalScreen, Screen
-from textual.widgets import Button, DataTable, Footer, Header, Label, Static
+from textual.widgets import Button, Footer, Header, Label, Static
 
+from icon_fetcher import fetch_icon
+from screens.password_row import PasswordRow
 from ui_theme import PALETTE
 
 
@@ -90,7 +93,7 @@ class ConfirmDeleteScreen(ModalScreen[bool]):
 
 
 class PasswordScreen(Screen):
-    """Live-updating TOTP password display."""
+    """Live-updating TOTP password display with icon widgets."""
 
     CSS = f"""
     PasswordScreen {{
@@ -112,9 +115,26 @@ class PasswordScreen(Screen):
         color: {PALETTE['sky']};
         margin-bottom: 1;
     }}
-    DataTable {{
-        background: {PALETTE['panel']};
+    #col-header {{
+        height: 1;
         width: 100%;
+        padding: 0 1;
+        background: {PALETTE['panel']};
+    }}
+    #col-header .ch {{
+        color: {PALETTE['text_dim']};
+        text-style: bold;
+    }}
+    #ch-idx {{ width: 3; text-align: right; margin-right: 1; }}
+    #ch-icon {{ width: 16; margin-right: 1; }}
+    #ch-name {{ width: 1fr; }}
+    #ch-code {{ width: 10; text-align: center; }}
+    #ch-bar {{ width: 24; text-align: center; }}
+    #ch-status {{ width: 8; text-align: center; }}
+    #rows {{
+        height: auto;
+        max-height: 40;
+        background: {PALETTE['panel']};
     }}
     #hint {{
         width: 100%;
@@ -130,21 +150,34 @@ class PasswordScreen(Screen):
         Binding("q", "back", "Back", show=False),
         Binding("e", "edit_key", "Edit"),
         Binding("delete", "delete_key", "Delete"),
+        Binding("enter", "copy_password", "Copy", show=False),
+        Binding("up", "focus_previous", "Up", show=False, priority=True),
+        Binding("down", "focus_next", "Down", show=False, priority=True),
     ]
 
     def __init__(self):
         super().__init__()
-        self._feedback = None  # None | "copied" | "failed" | "edit_success" | "delete_success" | "delete_failed"
+        self._feedback = None
         self._feedback_time = 0.0
         self._feedback_msg = ""
         self._prev_names = []
         self._cached_keys = []
+        self._icon_paths: dict[str, str] = {}  # key_uri -> cached PNG path
+        self._fetching: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
         with Vertical(id="container"):
             yield Static(id="header")
-            yield DataTable(id="passwords")
+            with Horizontal(id="col-header"):
+                yield Label(str(self.app.get_text("table_header_icon")), id="ch-icon", classes="ch")
+                yield Label("#", id="ch-idx", classes="ch")
+                yield Label(self.app.get_text("table_header_name"), id="ch-name", classes="ch")
+                yield Label(self.app.get_text("table_header_password"), id="ch-code", classes="ch")
+                yield Label(self.app.get_text("table_header_expires"), id="ch-bar", classes="ch")
+                yield Label(self.app.get_text("table_header_status"), id="ch-status", classes="ch")
+            with VerticalScroll(id="rows"):
+                pass
             yield Static(id="hint")
         yield Footer()
 
@@ -152,35 +185,51 @@ class PasswordScreen(Screen):
         self.query_one("#header", Static).update(
             self.app.get_text("status_show_passwords_dynamic")
         )
-        table = self.query_one("#passwords", DataTable)
-        table.cursor_type = "row"
         self._cached_keys = self.app.storage.get_keys()
-        self._rebuild_table()
-        table.focus()
+        self._rebuild_rows()
+        self._update_hint()
         self.set_interval(0.25, self._tick)
 
     def _tick(self) -> None:
         self._cached_keys = self.app.storage.get_keys()
-        self._rebuild_table()
+        current_names = [k["name"] for k in self._cached_keys]
+        if current_names != self._prev_names:
+            self._rebuild_rows()
+        else:
+            self._update_codes()
+        self._update_hint()
 
-    def _rebuild_table(self) -> None:
+    def _rebuild_rows(self) -> None:
         keys = self._cached_keys
-        table = self.query_one("#passwords", DataTable)
+        self._prev_names = [k["name"] for k in keys]
 
-        current_names = [k["name"] for k in keys]
-        # Rebuild structure when row count changes OR names changed
-        if table.row_count != len(keys) or current_names != self._prev_names:
-            self._prev_names = current_names
-            table.clear(columns=True)
-            table.add_columns(
-                "#",
-                self.app.get_text("table_header_name"),
-                self.app.get_text("table_header_password"),
-                self.app.get_text("table_header_expires"),
-                self.app.get_text("table_header_status"),
-            )
-            for i, key in enumerate(keys):
-                table.add_row(str(i + 1), key["name"], "", "", "")
+        scroll = self.query_one("#rows", VerticalScroll)
+        scroll.remove_children()
+
+        rows = []
+        for i, key in enumerate(keys):
+            key_uri = key.get("key_uri", "")
+            rows.append(PasswordRow(i, key["name"], key_uri))
+
+        if rows:
+            scroll.mount_all(rows)
+            self.call_after_refresh(self._on_rows_mounted, rows)
+
+    def _on_rows_mounted(self, rows) -> None:
+        """Called after rows are in the DOM: set icons, focus, codes."""
+        keys = self._cached_keys
+        for i, row in enumerate(rows):
+            if i < len(keys):
+                key_uri = keys[i].get("key_uri", "")
+                if key_uri in self._icon_paths:
+                    row.set_icon(self._icon_paths[key_uri])
+        rows[0].focus()
+        self._update_codes()
+
+    def _update_codes(self) -> None:
+        keys = self._cached_keys
+        scroll = self.query_one("#rows", VerticalScroll)
+        rows = list(scroll.query(PasswordRow))
 
         now = time.time()
         remaining = 30 - (int(now) % 30)
@@ -194,15 +243,19 @@ class PasswordScreen(Screen):
         )
 
         for i, key in enumerate(keys):
+            if i >= len(rows):
+                break
             try:
                 password = pyotp.TOTP(key["secret"]).now()
-                table.update_cell_at((i, 2), password)
-                table.update_cell_at((i, 3), bar)
-                table.update_cell_at((i, 4), status)
+                rows[i].update_codes(password, bar, status)
             except Exception:
-                table.update_cell_at((i, 2), "Error")
+                rows[i].update_codes("Error", "", "")
 
-        self._update_hint()
+            # Kick off icon fetch if URI present and not yet fetched/fetching
+            key_uri = key.get("key_uri", "")
+            if key_uri and key_uri not in self._icon_paths and key_uri not in self._fetching:
+                self._fetching.add(key_uri)
+                self._start_icon_fetch(key_uri)
 
     def _update_hint(self) -> None:
         hint = self.query_one("#hint", Static)
@@ -231,14 +284,41 @@ class PasswordScreen(Screen):
             hint.update(self.app.get_text("password_select_hint"))
             hint.styles.color = PALETTE["text_dim"]
 
-    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
-        """Enter pressed on a row -> copy that password."""
+    def _start_icon_fetch(self, key_uri: str) -> None:
+        """Fetch icon in background thread, update matching rows on completion."""
+        def _worker():
+            path = fetch_icon(key_uri)
+            self.app.call_from_thread(self._on_icon_fetched, key_uri, path)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _on_icon_fetched(self, key_uri: str, path: str | None) -> None:
+        """Called on main thread when icon fetch completes."""
+        self._fetching.discard(key_uri)
+        if not path:
+            return
+        self._icon_paths[key_uri] = path
+        # Update all rows that have this URI
+        scroll = self.query_one("#rows", VerticalScroll)
+        for row in scroll.query(PasswordRow):
+            if row.key_uri == key_uri:
+                row.set_icon(path)
+
+    def _get_focused_row(self) -> PasswordRow | None:
+        scroll = self.query_one("#rows", VerticalScroll)
+        for row in scroll.query(PasswordRow):
+            if row.has_focus:
+                return row
+        return None
+
+    def action_copy_password(self) -> None:
+        """Copy password for the focused row."""
         keys = self._cached_keys
-        row = event.cursor_row
-        if not keys or row >= len(keys):
+        row = self._get_focused_row()
+        if row is None or row.row_index >= len(keys):
             return
         try:
-            password = pyotp.TOTP(keys[row]["secret"]).now()
+            password = pyotp.TOTP(keys[row.row_index]["secret"]).now()
         except Exception:
             return
         if self._clipboard_copy(password):
@@ -250,11 +330,6 @@ class PasswordScreen(Screen):
 
     @staticmethod
     def _clipboard_copy(text: str) -> bool:
-        """Copy with paste-back verification and retry.
-
-        xclip/xsel can silently fail or race on Linux; verify by reading
-        the clipboard back and retry up to 3 times.
-        """
         for _ in range(3):
             try:
                 pyperclip.copy(text)
@@ -266,16 +341,14 @@ class PasswordScreen(Screen):
         return False
 
     def action_edit_key(self) -> None:
-        """Open edit screen for the selected key."""
         from screens.edit_key import EditKeyScreen
 
         keys = self._cached_keys
-        table = self.query_one("#passwords", DataTable)
-        row = table.cursor_row
-        if not keys or row is None or row >= len(keys):
+        row = self._get_focused_row()
+        if row is None or row.row_index >= len(keys):
             return
         self.app.push_screen(
-            EditKeyScreen(row, keys[row]["name"]),
+            EditKeyScreen(row.row_index, keys[row.row_index]["name"], keys[row.row_index].get("key_uri", "")),
             callback=self._on_edit_complete,
         )
 
@@ -283,21 +356,19 @@ class PasswordScreen(Screen):
         if result and result.get("name"):
             self._cached_keys = self.app.storage.get_keys()
             self._prev_names = []
-            self._rebuild_table()
+            self._icon_paths.clear()
+            self._rebuild_rows()
             if result.get("msg"):
                 self._feedback = "edit_success"
                 self._feedback_msg = result["msg"]
                 self._feedback_time = time.time()
 
     def action_delete_key(self) -> None:
-        """Delete the selected key after confirmation."""
         keys = self._cached_keys
-        table = self.query_one("#passwords", DataTable)
-        row = table.cursor_row
-        if not keys or row is None or row >= len(keys):
+        row = self._get_focused_row()
+        if row is None or row.row_index >= len(keys):
             return
-            
-        name = keys[row]["name"]
+        name = keys[row.row_index]["name"]
 
         def on_confirm(remove: bool) -> None:
             if remove:
@@ -310,9 +381,17 @@ class PasswordScreen(Screen):
                 self._feedback_time = time.time()
                 self._cached_keys = self.app.storage.get_keys()
                 self._prev_names = []
-                self._rebuild_table()
+                self._rebuild_rows()
 
         self.app.push_screen(ConfirmDeleteScreen(name), on_confirm)
+
+    def action_focus_next(self) -> None:
+        """Delegate to app's focus chain (Screen has no built-in action)."""
+        self.app.action_focus_next()
+
+    def action_focus_previous(self) -> None:
+        """Delegate to app's focus chain (Screen has no built-in action)."""
+        self.app.action_focus_previous()
 
     def action_back(self) -> None:
         self.app.pop_screen()

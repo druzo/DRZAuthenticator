@@ -67,6 +67,20 @@ def test_submit_add_key_success(mock_validate, mock_add, mock_config):
     mock_add.assert_called_once()
 
 
+@patch('totp_app.TOTPApp._read_config', return_value={"language": "en"})
+@patch('totp_app.TOTPEncryptedStorage.add_key', return_value=True)
+@patch('totp_app.TOTPEncryptedStorage.validate_secret', return_value=True)
+def test_submit_add_key_with_uri(mock_validate, mock_add, mock_config):
+    """Test key submission with key_uri passes URI through."""
+    app = TOTPApp()
+    success, msg = app._submit_add_key("test_name", "JBSWY3DPEHPK3PXP", "https://example.com")
+
+    assert success is True
+    mock_add.assert_called_once()
+    call_kwargs = mock_add.call_args
+    assert call_kwargs[1].get("key_uri") == "https://example.com"
+
+
 @patch('totp_app.TOTPEncryptedStorage.add_key', return_value=False)
 @patch('totp_app.TOTPEncryptedStorage.validate_secret', return_value=True)
 def test_submit_add_key_duplicate(mock_validate, mock_add):
