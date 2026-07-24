@@ -216,21 +216,25 @@ class TOTPApp:
         self.console.show_cursor(False)
         phase = 0.0
         selected_index = 0
-        copied_time = None  # Track when password was copied
-        
-        # Initial frame creation
+        copied_time = None
+        update_lock = threading.Lock()
+
         frame = self._build_password_frame(keys, phase, selected_index, copied_time)
 
         try:
-            with Live(frame, console=self.console, refresh_per_second=4, transient=True, screen=False) as live:
+            with Live(frame, console=self.console, refresh_per_second=4, transient=True, screen=True) as live:
                 stop_event = threading.Event()
+
+                def safe_update():
+                    with update_lock:
+                        live.update(self._build_password_frame(keys, phase, selected_index, copied_time))
 
                 def tick():
                     nonlocal phase, copied_time
                     while not stop_event.is_set():
                         phase = (phase + 0.08) % 1.0
-                        live.update(self._build_password_frame(keys, phase, selected_index, copied_time))
-                        stop_event.wait(0.25)  # 4 fps updates
+                        safe_update()
+                        stop_event.wait(0.25)
 
                 timer = threading.Thread(target=tick, daemon=True)
                 timer.start()
@@ -243,21 +247,20 @@ class TOTPApp:
                         break
                     elif key in (readchar.key.UP, "k"):
                         selected_index = (selected_index - 1) % len(keys)
-                        live.update(self._build_password_frame(keys, phase, selected_index, copied_time))
+                        safe_update()
                     elif key in (readchar.key.DOWN, "j"):
                         selected_index = (selected_index + 1) % len(keys)
-                        live.update(self._build_password_frame(keys, phase, selected_index, copied_time))
+                        safe_update()
                     elif key in (readchar.key.ENTER, readchar.key.RIGHT, "l"):
-                        # Copy password to clipboard
                         try:
                             secret = keys[selected_index]['secret']
                             totp = pyotp.TOTP(secret)
                             password = totp.now()
                             pyperclip.copy(password)
-                            copied_time = time.time()  # Mark when copy happened
-                            live.update(self._build_password_frame(keys, phase, selected_index, copied_time))
+                            copied_time = time.time()
+                            safe_update()
                         except Exception:
-                            pass  # Silently fail if copy fails
+                            pass
 
         except KeyboardInterrupt:
             pass

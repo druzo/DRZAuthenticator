@@ -235,7 +235,7 @@ def arrow_menu(
             console=console,
             refresh_per_second=fps,
             transient=True,
-            screen=False,
+            screen=True,
         ) as live:
             while True:
                 # animate phase
