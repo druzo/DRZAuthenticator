@@ -1,0 +1,173 @@
+import time
+
+import pyperclip
+import pyotp
+from textual.app import ComposeResult
+from textual.binding import Binding
+from textual.containers import Vertical
+from textual.screen import Screen
+from textual.widgets import DataTable, Footer, Header, Static
+
+from ui_theme import PALETTE
+
+
+class PasswordScreen(Screen):
+    """Live-updating TOTP password display."""
+
+    CSS = f"""
+    PasswordScreen {{
+        background: {PALETTE['bg']};
+        align: center middle;
+    }}
+    #container {{
+        width: 80;
+        height: auto;
+        background: {PALETTE['panel']};
+        border: round {PALETTE['border']};
+        padding: 1 2;
+        align: center middle;
+    }}
+    #header {{
+        width: 100%;
+        text-align: center;
+        text-style: bold;
+        color: {PALETTE['sky']};
+        margin-bottom: 1;
+    }}
+    DataTable {{
+        background: {PALETTE['panel']};
+        width: 100%;
+    }}
+    #hint {{
+        width: 100%;
+        text-align: center;
+        color: {PALETTE['text_dim']};
+        text-style: italic;
+        margin-top: 1;
+    }}
+    """
+
+    BINDINGS = [
+        Binding("escape", "back", "Back"),
+        Binding("q", "back", "Back", show=False),
+    ]
+
+    def __init__(self):
+        super().__init__()
+        self._feedback = None  # None | "copied" | "failed"
+        self._feedback_time = 0.0
+
+    def compose(self) -> ComposeResult:
+        yield Header(show_clock=False)
+        with Vertical(id="container"):
+            yield Static(id="header")
+            yield DataTable(id="passwords")
+            yield Static(id="hint")
+        yield Footer()
+
+    def on_mount(self) -> None:
+        self.query_one("#header", Static).update(
+            self.app.get_text("status_show_passwords_dynamic")
+        )
+        table = self.query_one("#passwords", DataTable)
+        table.cursor_type = "row"
+        self._rebuild_table()
+        table.focus()
+        self.set_interval(0.25, self._tick)
+
+    def _tick(self) -> None:
+        self._rebuild_table()
+
+    def _rebuild_table(self) -> None:
+        keys = self.app.storage.get_keys()
+        table = self.query_one("#passwords", DataTable)
+
+        # Rebuild structure only when row count changes (keeps cursor position)
+        if table.row_count != len(keys):
+            table.clear(columns=True)
+            table.add_columns(
+                "#",
+                self.app.get_text("table_header_name"),
+                self.app.get_text("table_header_password"),
+                self.app.get_text("table_header_expires"),
+                self.app.get_text("table_header_status"),
+            )
+            for i, key in enumerate(keys):
+                table.add_row(str(i + 1), key["name"], "", "", "")
+
+        now = time.time()
+        remaining = 30 - (int(now) % 30)
+        bar_len = 16
+        filled = int(bar_len * remaining / 30)
+        bar = "[" + "\u2588" * filled + "\u2591" * (bar_len - filled) + f"] {remaining:02d}s"
+        status = (
+            self.app.get_text("table_cell_valid")
+            if remaining > 0
+            else self.app.get_text("table_cell_expired")
+        )
+
+        for i, key in enumerate(keys):
+            try:
+                password = pyotp.TOTP(key["secret"]).now()
+                table.update_cell_at((i, 2), password)
+                table.update_cell_at((i, 3), bar)
+                table.update_cell_at((i, 4), status)
+            except Exception:
+                table.update_cell_at((i, 2), "Error")
+
+        self._update_hint()
+
+    def _update_hint(self) -> None:
+        hint = self.query_one("#hint", Static)
+        keys = self.app.storage.get_keys()
+        if not keys:
+            hint.update(self.app.get_text("error_no_keys_found"))
+            hint.styles.color = PALETTE["gold"]
+            return
+        recent = self._feedback_time and time.time() - self._feedback_time < 2.0
+        if recent and self._feedback == "copied":
+            hint.update(self.app.get_text("password_copied_hint"))
+            hint.styles.color = PALETTE["mint"]
+        elif recent and self._feedback == "failed":
+            hint.update("Clipboard unavailable - copy failed")
+            hint.styles.color = PALETTE["rose"]
+        else:
+            hint.update(self.app.get_text("password_select_hint"))
+            hint.styles.color = PALETTE["text_dim"]
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        """Enter pressed on a row -> copy that password."""
+        keys = self.app.storage.get_keys()
+        row = event.cursor_row
+        if not keys or row >= len(keys):
+            return
+        try:
+            password = pyotp.TOTP(keys[row]["secret"]).now()
+        except Exception:
+            return
+        if self._clipboard_copy(password):
+            self._feedback = "copied"
+        else:
+            self._feedback = "failed"
+        self._feedback_time = time.time()
+        self._update_hint()
+
+    @staticmethod
+    def _clipboard_copy(text: str) -> bool:
+        """Copy with paste-back verification and retry.
+
+        xclip/xsel can silently fail or race on Linux; verify by reading
+        the clipboard back and retry up to 3 times.
+        """
+        for _ in range(3):
+            try:
+                pyperclip.copy(text)
+                if pyperclip.paste() == text:
+                    return True
+            except Exception:
+                pass
+            time.sleep(0.05)
+        return False
+
+    def action_back(self) -> None:
+        self.app.pop_screen()

@@ -1,22 +1,19 @@
-"""Textual-based Add Authentication Key screen for DRZAuthenticator."""
+import re
 
-from textual.app import App, ComposeResult
+from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Vertical
-from textual.widgets import Button, DataTable, Footer, Input, Label
+from textual.screen import Screen
+from textual.widgets import Button, DataTable, Footer, Header, Input, Label
 
 from ui_theme import PALETTE
 
 
-class AddKeyApp(App):
-    """Form screen for adding a new TOTP key.
-
-    Native Textual widgets provide Tab navigation, blinking cursor,
-    full text editing and clipboard support out of the box.
-    """
+class AddKeyScreen(Screen):
+    """Form screen for adding a new TOTP key."""
 
     CSS = f"""
-    Screen {{
+    AddKeyScreen {{
         background: {PALETTE['bg']};
         align: center middle;
     }}
@@ -69,35 +66,28 @@ class AddKeyApp(App):
     """
 
     BINDINGS = [
-        Binding("escape", "quit", "Back"),
+        Binding("escape", "back", "Back"),
     ]
 
-    def __init__(self, storage, get_text, submit):
-        """`storage`: key storage; `get_text`: translation callable;
-        `submit`: callable(name, secret) -> (success: bool, message: str)."""
-        super().__init__()
-        self.storage = storage
-        self.get_text = get_text
-        self.submit = submit
-
     def compose(self) -> ComposeResult:
+        yield Header(show_clock=False)
         with Vertical(id="form"):
-            yield Label(self.get_text("status_add_key"), id="title")
+            yield Label(self.app.get_text("status_add_key"), id="title")
             yield DataTable(id="keys")
-            yield Label(self.get_text("prompt_key_name"), classes="field-label")
+            yield Label(self.app.get_text("prompt_key_name"), classes="field-label")
             yield Input(id="name")
-            yield Label(self.get_text("prompt_secret"), classes="field-label")
+            yield Label(self.app.get_text("prompt_secret"), classes="field-label")
             yield Input(id="secret", password=True)
-            yield Button(self.get_text("add_key_button"), id="submit")
+            yield Button(self.app.get_text("add_key_button"), id="submit")
             yield Label("", id="message")
         yield Footer()
 
     def on_mount(self) -> None:
         table = self.query_one("#keys", DataTable)
-        table.can_focus = False  # Tab cycle stays on form fields + button
+        table.can_focus = False
         table.add_columns(
-            self.get_text("table_header_name"),
-            self.get_text("table_header_created"),
+            self.app.get_text("table_header_name"),
+            self.app.get_text("table_header_created"),
         )
         self._reload_keys()
         self.query_one("#name", Input).focus()
@@ -105,11 +95,10 @@ class AddKeyApp(App):
     def _reload_keys(self) -> None:
         table = self.query_one("#keys", DataTable)
         table.clear()
-        for key in self.storage.get_keys():
+        for key in self.app.storage.get_keys():
             table.add_row(key["name"], key.get("created_at", "Unknown"))
 
     def _show_message(self, message: str, ok: bool) -> None:
-        import re
         label = self.query_one("#message", Label)
         label.update(re.sub(r"\[/?[a-z_]+\]", "", message))
         label.styles.color = PALETTE["mint"] if ok else PALETTE["rose"]
@@ -117,7 +106,7 @@ class AddKeyApp(App):
     def _do_submit(self) -> None:
         name = self.query_one("#name", Input).value
         secret = self.query_one("#secret", Input).value
-        success, message = self.submit(name, secret)
+        success, message = self.app._submit_add_key(name, secret)
         if success:
             self.query_one("#name", Input).value = ""
             self.query_one("#secret", Input).value = ""
@@ -134,3 +123,6 @@ class AddKeyApp(App):
             self.query_one("#secret", Input).focus()
         else:
             self._do_submit()
+
+    def action_back(self) -> None:
+        self.app.pop_screen()
