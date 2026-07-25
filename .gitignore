@@ -29,6 +29,7 @@ wheels/
   #  - https://pyinstaller.readthedocs.io/en/latest/operating-mode.html#more-detailed-examples
 *.manifest
 *.spec
+!drz_authenticator.spec
 
 # Installer logs
 pip-log.txt

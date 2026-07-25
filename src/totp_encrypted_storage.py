@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 from datetime import datetime
 from typing import List, Dict, Optional
 from encryption_utils import load_encrypted_keys, save_encrypted_keys
@@ -10,7 +11,12 @@ class TOTPEncryptedStorage:
     
     def __init__(self, filename: str = "totp_keys.json", password: str = None):
         self.filename = filename
-        self.keys_file = os.path.join(os.path.dirname(__file__), filename)
+        # In frozen mode, resolve keys file from CWD (external, user-managed).
+        # In source mode, resolve relative to this module file.
+        if getattr(sys, 'frozen', False):
+            self.keys_file = os.path.join(os.getcwd(), filename)
+        else:
+            self.keys_file = os.path.join(os.path.dirname(__file__), filename)
         # Store password if provided (for caching session-wide)
         self._password = password
         # Cache for decrypted keys

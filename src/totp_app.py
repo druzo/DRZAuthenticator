@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 
 from textual.app import App
 
@@ -8,7 +9,13 @@ from ui_theme import PALETTE
 from version import __version__
 
 _CONFIG_FILE = "config.json"
-_LANG_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# When frozen, lang files are at sys._MEIPASS/src/. When running from source,
+# they're alongside this file.
+if getattr(sys, 'frozen', False):
+    _LANG_DIR = os.path.join(sys._MEIPASS, 'src')
+else:
+    _LANG_DIR = os.path.dirname(os.path.abspath(__file__))
 
 _CONFIG_SCHEMA = {
     "language": {"type": str, "default": "en", "valid": ["en", "pt", "es"]},
