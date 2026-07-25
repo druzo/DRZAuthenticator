@@ -6,28 +6,31 @@ A command-line tool for managing TOTP authentication keys and viewing dynamic pa
 
 import sys
 import os
-import argparse
 
-# Add src directory to Python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# Pre-import to speed up entry to list screen:
+# This warms up textual_image terminal capabilities before Textual starts,
+# avoiding timeout waits on first navigation to PasswordScreen.
+try:
+    import screens.passwords  # Pulls in icon_fetcher (requests/bs4/PIL), password_row, textual_image
+except Exception:
+    pass
 
 from totp_app import TOTPApp
 
+
 def main():
     """Main entry point for the TOTP application."""
-    parser = argparse.ArgumentParser(description="DRZ Authenticator")
-    parser.add_argument("--password", help="Master password (for scripting)")
-    
-    args = parser.parse_args()
-    
     try:
-        app = TOTPApp(password=args.password)
+        app = TOTPApp()
         app.run()
     except KeyboardInterrupt:
-        print("\n\n[yellow]Application interrupted by user.[/yellow]")
+        pass
     except Exception as e:
-        print(f"[red]An unexpected error occurred: {e}[/red]")
+        print(f"An unexpected error occurred: {e}")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()
