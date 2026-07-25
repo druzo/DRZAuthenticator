@@ -126,7 +126,7 @@ class PasswordScreen(Screen):
         text-style: bold;
     }}
     #ch-idx {{ width: 3; text-align: right; margin-right: 1; }}
-    #ch-icon {{ width: 16; margin-right: 1; }}
+    #ch-icon {{ width: 4; margin-right: 1; }}
     #ch-name {{ width: 1fr; }}
     #ch-code {{ width: 10; text-align: center; }}
     #ch-bar {{ width: 24; text-align: center; }}
@@ -164,6 +164,7 @@ class PasswordScreen(Screen):
         self._cached_keys = []
         self._icon_paths: dict[str, str] = {}  # key_uri -> cached PNG path
         self._fetching: set[str] = set()
+        self._failed_icons: set[str] = set()
 
     def compose(self) -> ComposeResult:
         yield Header(show_clock=False)
@@ -233,6 +234,11 @@ class PasswordScreen(Screen):
         3. Download finish -> _on_icon_fetched renders into list.
         """
         if not key_uri:
+            return
+        # Failed previously in this session
+        if key_uri in self._failed_icons:
+            if row is not None:
+                row.set_compact()
             return
         # Already resolved this session
         if key_uri in self._icon_paths:
@@ -318,6 +324,12 @@ class PasswordScreen(Screen):
         """Called on main thread when icon fetch completes."""
         self._fetching.discard(key_uri)
         if not path:
+            # Mark failed, compact all matching rows
+            self._failed_icons.add(key_uri)
+            scroll = self.query_one("#rows", VerticalScroll)
+            for row in scroll.query(PasswordRow):
+                if row.key_uri == key_uri:
+                    row.set_compact()
             return
         self._icon_paths[key_uri] = path
         # Update all rows that have this URI
@@ -379,6 +391,7 @@ class PasswordScreen(Screen):
             self._cached_keys = self.app.storage.get_keys()
             self._prev_names = []
             self._icon_paths.clear()
+            self._failed_icons.clear()
             self._rebuild_rows()
             if result.get("msg"):
                 self._feedback = "edit_success"

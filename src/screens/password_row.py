@@ -3,7 +3,7 @@ import os
 
 from textual.app import ComposeResult
 from textual.widget import Widget
-from textual.widgets import Label, Static
+from textual.widgets import Label, LoadingIndicator, Static
 
 
 def _icon_render_mode() -> str:
@@ -75,7 +75,7 @@ class PasswordRow(Widget):
     DEFAULT_CSS = f"""
     PasswordRow {{
         layout: horizontal;
-        height: 16;
+        height: 4;
         width: 100%;
         background: {PALETTE['panel']};
         padding: 0 1;
@@ -84,11 +84,26 @@ class PasswordRow(Widget):
     PasswordRow:focus {{
         background: {PALETTE['panel_dim']};
     }}
+    PasswordRow.compact {{
+        height: 1;
+    }}
+    PasswordRow.compact #pw-icon {{
+        display: none;
+    }}
     #pw-icon {{
-        width: 16;
-        height: 16;
+        width: 4;
+        height: 4;
         margin-right: 1;
         content-align: center middle;
+    }}
+    #pw-icon-img {{
+        width: 4;
+        height: 4;
+    }}
+    #pw-icon-loading {{
+        width: 100%;
+        height: 100%;
+        color: {PALETTE['sky']};
     }}
     #pw-idx {{
         width: 3;
@@ -134,11 +149,16 @@ class PasswordRow(Widget):
         self.key_name = key_name
         self.key_uri = key_uri
         self._icon_widget = None
+        # Determine if this row has an icon (and thus loading indicator)
+        self._has_icon = bool(key_uri) and TUIImage is not None
+        if not self._has_icon:
+            self.add_class("compact")
 
     def compose(self) -> ComposeResult:
-        if TUIImage is not None:
-            self._icon_widget = TUIImage(id="pw-icon")
-            yield self._icon_widget
+        # Icon widget: either TUIImage (when loaded) or LoadingIndicator (when loading)
+        if self._has_icon:
+            with Static(id="pw-icon"):
+                yield LoadingIndicator(id="pw-icon-loading")
         else:
             yield Static(" ", id="pw-icon")
         yield Label(str(self.row_index + 1), id="pw-idx")
@@ -149,8 +169,21 @@ class PasswordRow(Widget):
 
     def set_icon(self, path: str) -> None:
         """Set icon image from a PNG path (called from main thread)."""
-        if self._icon_widget is not None:
+        # Remove loading indicator and show image
+        icon_container = self.query_one("#pw-icon", Static)
+        icon_container.remove_children()
+        if TUIImage is not None:
+            self._icon_widget = TUIImage(id="pw-icon-img")
+            icon_container.mount(self._icon_widget)
             self._icon_widget.image = path
+
+    def set_compact(self) -> None:
+        """Collapse row to height 1 and hide the icon (no image available)."""
+        self.add_class("compact")
+        try:
+            self.query_one("#pw-icon", Static).remove_children()
+        except Exception:
+            pass
 
     def update_codes(self, password: str, bar: str, status: str) -> None:
         """Update the TOTP code, expiry bar, and status labels."""
